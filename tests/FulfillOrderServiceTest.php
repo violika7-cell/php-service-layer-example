@@ -49,19 +49,21 @@ final class FulfillOrderServiceTest extends TestCase
         $service->handle(new FulfillOrderCommand('ORD_102', 'req:ORD_102:0001'));
     }
 
-    public function testGatewayFailureRollsBackAndLeavesOrderPaid(): void
+    public function testGatewayFailureDoesNotOpenLocalTransactionAndLeavesOrderPaid(): void
     {
         $orders = new InMemoryOrderRepository();
         $orders->seed(new Order('ORD_103', 'paid'));
         $gateway = new FakeGateway(true);
         $tx = new SpyTransactionManager();
         $service = new FulfillOrderService($orders, $gateway, new InMemoryIdempotencyStore(), $tx);
+
         try {
             $service->handle(new FulfillOrderCommand('ORD_103', 'req:ORD_103:0001'));
             self::fail('Expected gateway failure.');
         } catch (GatewayUnavailable) {
             self::assertSame('paid', $orders->find('ORD_103')?->status());
-            self::assertSame(1, $tx->rollbacks);
+            self::assertSame(0, $tx->begins);
+            self::assertSame(0, $tx->rollbacks);
             self::assertSame(0, $tx->commits);
         }
     }
